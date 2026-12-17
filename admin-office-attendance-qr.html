@@ -2678,10 +2678,17 @@ async function startClock(c, w) {
   if (done) return phoneOk("✓", "All done today", [`<b>${esc(ch.staffName)}</b>`, `In ${esc(to12(ch.timeIn))} · Out ${esc(to12(ch.timeOut))}`, "Need a change? Ask the admin."]);
   phoneShell(`<div class="hello">Hi, ${esc(ch.staffName)} 👋</div>
     <div class="status">${isOut ? `You timed in at <b>${esc(to12(ch.timeIn))}</b>.` : "You haven't timed in today."}</div>${geoLine(ch)}
-    <button class="btn block big" id="go">${isOut ? "Time Out" : "Time In"}</button>
+    <button class="btn block big" id="go">${isOut ? "Time Out" : "Time In"}${(ch.wfh || ch.site) ? " at the " + esc(ch.place || "office") : ""}</button>
     <p class="muted center" style="margin-top:14px;font-size:14px">You'll be asked for Face ID / fingerprint.</p><div id="er"></div>
+    ${(ch.wfh || ch.site) ? `<div style="display:grid;gap:12px;margin-top:22px">
+      ${ch.wfh ? `<button class="btn block ghost" id="gh">\ud83c\udfe0 ${isOut ? "Time Out" : "Time In"} from home</button>` : ""}
+      ${ch.site ? `<button class="btn block ghost" id="gs">\ud83d\udccd ${isOut ? "Time Out" : "Time In"} from site</button>` : ""}
+    </div>` : ""}
     <p class="muted center" style="margin-top:auto;padding-top:30px;font-size:12px">Not ${esc(ch.staffName)}? This phone is registered to them — ask the admin.</p>`);
   $("#go").onclick = () => doClock(me, ch, c, w);
+  // Nasa bahay o nasa site? Diretso na rito — hindi na kailangang tandaan ang ibang link.
+  const gh = $("#gh"); if (gh) gh.onclick = startHome;
+  const gs = $("#gs"); if (gs) gs.onclick = startSite;
   startGeo(ch);
 }
 async function doClock(me, ch, c, w) {
@@ -2725,13 +2732,13 @@ async function startHome() {
   if (done) return phoneOk("\u2713", "All done today", [`<b>${esc(ch.staffName || "")}</b>`, `In ${esc(to12(ch.timeIn))} \u00b7 Out ${esc(to12(ch.timeOut))}`, "Need a change? Ask HR."]);
   const who = ch.staffName ? `Hi, ${esc(ch.staffName)} \ud83d\udc4b` : "Hi \ud83d\udc4b";
   const flag = (ch.staffName && ch.wfhToday === false)
-    ? `<div class="wfh-note">Hindi ito nakatakdang work-from-home na araw mo. Papayagan pa rin \u2014 makikita ito ng HR.</div>` : "";
+    ? `<div class="wfh-note">This isn't one of your scheduled work-from-home days. You can still time in \u2014 HR will see this.</div>` : "";
   phoneShell(`<div class="hello">${who}</div>
     <div class="status">\ud83c\udfe0 <b>Work from home</b><br>${isOut ? `You timed in at <b>${esc(to12(ch.timeIn))}</b>.` : "You haven't timed in today."}</div>${flag}
     <button class="btn block big" id="go">${isOut ? "Time Out from home" : "Time In from home"}</button>
     <p class="muted center" style="margin-top:14px;font-size:14px">You'll be asked for Face ID / fingerprint.</p><div id="er"></div>
-    <p class="muted center" style="margin-top:22px;font-size:13px;opacity:.85">\ud83d\udd12 Walang lokasyon na kinukuha dito. Face ID lang.</p>
-    <p class="muted center" style="margin-top:auto;padding-top:22px;font-size:12px">Nasa opisina ka? I-scan ang QR sa screen doon sa halip na ito.</p>`);
+    <p class="muted center" style="margin-top:22px;font-size:13px;opacity:.85">\ud83d\udd12 No location is taken here. Face ID only.</p>
+    <p class="muted center" style="margin-top:auto;padding-top:22px;font-size:12px">At the office? Scan the QR on the screen there instead.</p>`);
   $("#go").onclick = () => doClockHome(me && me.credId ? me : null, ch);
   // Sinasadyang WALANG getGeo() dito: hindi humihingi ng lokasyon ang WFH,
   // kaya walang permission prompt at walang ipinapadala. Huwag itong idagdag.
@@ -2748,7 +2755,7 @@ async function doClockHome(me, ch) {
     if (j.status === "unregistered") throw new Error(j.msg);
     if (j.status === "ok") {
       const out = j.kind === "out";
-      const extra = j.wfhScheduled === false ? "Hindi nakatakdang WFH na araw \u2014 makikita ito ng HR." : "";
+      const extra = j.wfhScheduled === false ? "Not a scheduled work-from-home day \u2014 HR will see this." : "";
       return phoneOk("\u2713", (out ? "Time Out " : "Time In ") + to12(j.time) + " \ud83c\udfe0",
         [`<b>${esc(j.staffName)}</b>`, out ? `Today: ${esc(to12(j.timeIn))} \u2013 ${esc(to12(j.timeOut))}` : "Work from home \u00b7 have a great day!", extra].filter(Boolean));
     }
@@ -2772,24 +2779,24 @@ async function startSite() {
   catch (e) { return phoneMsg("!", "No internet", ["Turn on WiFi or mobile data, then open the link again."], true); }
   if (ch.status === "unregistered") return phoneMsg("!", "Phone not registered", [esc(ch.msg)], true);
   if (ch.status !== "ok") return phoneMsg("!", "Try again", [esc(ch.msg || "Open the link again.")], true);
-  if (!ch.site) return phoneMsg("!", "Not available", ["Hindi pa nakabukas sa iyo ang work-from-site. Sabihan ang admin."], true);
+  if (!ch.site) return phoneMsg("!", "Not available", ["Work from site isn't turned on for you. Ask the admin."], true);
   const done = ch.timeIn && ch.timeOut, isOut = ch.timeIn && !ch.timeOut;
   if (done) return phoneOk("✓", "All done today", [`<b>${esc(ch.staffName || "")}</b>`, `In ${esc(to12(ch.timeIn))} · Out ${esc(to12(ch.timeOut))}`, "Need a change? Ask HR."]);
   const who = ch.staffName ? `Hi, ${esc(ch.staffName)} 👋` : "Hi 👋";
   phoneShell(`<div class="hello">${who}</div>
     <div class="status">📍 <b>Work from site</b><br>${isOut ? `You timed in at <b>${esc(to12(ch.timeIn))}</b>.` : "You haven't timed in today."}</div>
-    <label class="field" style="margin:0 0 18px"><span>Saan ka ngayon?</span><input id="where" maxlength="80" autocomplete="off" placeholder="hal. Ayala Alabang, kay Mr. Cruz"></label>
+    <label class="field" style="margin:0 0 18px"><span>Where are you right now?</span><input id="where" maxlength="80" autocomplete="off" placeholder="e.g. Ayala Alabang, Mr. Cruz's place"></label>
     <button class="btn block big" id="go">${isOut ? "Time Out from site" : "Time In from site"}</button>
     <p class="muted center" style="margin-top:14px;font-size:14px">You'll be asked for Face ID / fingerprint.</p><div id="er"></div>
-    <p class="muted center" style="margin-top:22px;font-size:13px;opacity:.85">📍 Itinatala ang lugar mo sa pasok na ito.</p>
-    <p class="muted center" style="margin-top:auto;padding-top:22px;font-size:12px">Nasa opisina ka? I-scan ang QR sa screen doon sa halip na ito.</p>`);
+    <p class="muted center" style="margin-top:22px;font-size:13px;opacity:.85">📍 Your location is recorded for this time in.</p>
+    <p class="muted center" style="margin-top:auto;padding-top:22px;font-size:12px">At the office? Scan the QR on the screen there instead.</p>`);
   const last = lsGet("nuatt_site_last"); if (last && $("#where")) $("#where").value = last;
   $("#go").onclick = () => doClockSite(me && me.credId ? me : null, ch);
   geoP = getGeo();   // kinukuha sa likod; hindi ito pampigil
 }
 async function doClockSite(me, ch) {
   const el = $("#where"), where = (el ? el.value : "").trim();
-  if (where.length < 3) { $("#er").innerHTML = `<div class="err">Ilagay muna kung saan ka ngayon.</div>`; return; }
+  if (where.length < 3) { $("#er").innerHTML = `<div class="err">Type where you are first.</div>`; return; }
   $("#go").disabled = true; $("#er").innerHTML = "";
   try {
     const pk = { challenge: unb64u(ch.challenge), rpId: location.hostname, userVerification: "required", timeout: 90000 };
@@ -2806,7 +2813,7 @@ async function doClockSite(me, ch) {
       const out = j.kind === "out";
       return phoneOk("✓", (out ? "Time Out " : "Time In ") + to12(j.time) + " 📍",
         [`<b>${esc(j.staffName)}</b>`, `📍 ${esc(j.where || where)}`,
-         out ? `Today: ${esc(to12(j.timeIn))} – ${esc(to12(j.timeOut))}` : "Work from site · ingat!"]);
+         out ? `Today: ${esc(to12(j.timeIn))} – ${esc(to12(j.timeOut))}` : "Work from site · stay safe!"]);
     }
     if (j.status === "done") return phoneOk("✓", "All done today", [`In ${esc(to12(j.timeIn))} · Out ${esc(to12(j.timeOut))}`]);
     throw new Error(j.msg || "Failed");
@@ -2830,15 +2837,15 @@ async function startMe() {
   if (ch.status === "unregistered") return phoneMsg("!", "Phone not registered", [esc(ch.msg)], true);
   if (ch.status !== "ok") return phoneMsg("!", "Try again", [esc(ch.msg || "Open the link again.")], true);
   const canHome = !!ch.wfh, canSite = !!ch.site;
-  if (!canHome && !canSite) return phoneMsg("!", "I-scan ang QR", ["Walang work-from-home o work-from-site na nakabukas para sa iyo.", "I-scan ang QR sa screen sa opisina para mag-time in."], true);
+  if (!canHome && !canSite) return phoneMsg("!", "Scan the QR", ["Work from home and work from site aren't turned on for you.", "Scan the QR on the screen at the office to time in."], true);
   const done = ch.timeIn && ch.timeOut, isOut = ch.timeIn && !ch.timeOut;
   if (done) return phoneOk("✓", "All done today", [`<b>${esc(ch.staffName || "")}</b>`, `In ${esc(to12(ch.timeIn))} · Out ${esc(to12(ch.timeOut))}`]);
   const who = ch.staffName ? `Hi, ${esc(ch.staffName)} 👋` : "Hi 👋";
   phoneShell(`<div class="hello">${who}</div>
-    <div class="status">${isOut ? `You timed in at <b>${esc(to12(ch.timeIn))}</b>. Saan ka ngayon?` : "Saan ka ngayon?"}</div>
+    <div class="status">${isOut ? `You timed in at <b>${esc(to12(ch.timeIn))}</b>. Where are you right now?` : "Where are you right now?"}</div>
     ${canHome ? `<button class="btn block big" id="bh" style="margin-bottom:14px">🏠 ${isOut ? "Time Out" : "Time In"} from home</button>` : ""}
     ${canSite ? `<button class="btn block big ghost" id="bs">📍 ${isOut ? "Time Out" : "Time In"} from site</button>` : ""}
-    <p class="muted center" style="margin-top:auto;padding-top:30px;font-size:13px">Nasa opisina ka? I-scan ang QR sa screen doon.</p>`);
+    <p class="muted center" style="margin-top:auto;padding-top:30px;font-size:13px">At the office? Scan the QR on the screen there.</p>`);
   const bh = $("#bh"); if (bh) bh.onclick = startHome;
   const bs = $("#bs"); if (bs) bs.onclick = startSite;
 }
